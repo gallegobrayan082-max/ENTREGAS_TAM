@@ -1,0 +1,6 @@
+# Artefactos de entrenamiento (se regeneran con nucleo/entrenar.py)
+artefactos/
+
+# Cachés de Python y de pytest
+__pycache__/
+.pytest_cache/
