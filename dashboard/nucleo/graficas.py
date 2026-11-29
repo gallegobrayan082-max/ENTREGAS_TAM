@@ -37,21 +37,70 @@ def entrada_digito(parche: np.ndarray, titulo: str = "Entrada · 28×28") -> plt
     return figura
 
 
-def probabilidades(probabilidades: np.ndarray, digito: int | None = None) -> plt.Figure:
-    """La salida de las redes de dígitos: una barra por clase."""
-    valores = np.asarray(probabilidades, dtype=float).ravel()
-    figura, eje = plt.subplots(figsize=(4.2, 2.6))
-    colores = ["#d1d5db"] * len(valores)
-    if digito is not None and 0 <= digito < len(colores):
-        colores[digito] = "#2563eb"
-    eje.bar(np.arange(len(valores)), valores, color=colores)
-    eje.set_xticks(np.arange(len(valores)))
-    eje.set_xlim(-0.6, len(valores) - 0.4)
-    eje.set_ylim(0, 1.02)
-    eje.set_xlabel("dígito", fontsize=8)
-    eje.set_ylabel("probabilidad", fontsize=8)
-    eje.set_title("Salida · probabilidad por dígito", fontsize=9)
-    eje.tick_params(labelsize=7)
+def probabilidades(
+    filas: list[np.ndarray] | np.ndarray,
+    etiquetas: list[str] | None = None,
+    titulo: str = "Salida · probabilidad por dígito",
+) -> plt.Figure:
+    """La salida de las redes de dígitos: una fila de barras por dígito leído."""
+    valores = [np.asarray(fila, dtype=float).ravel() for fila in filas]
+    if not valores:
+        raise ValueError("no hay probabilidades que dibujar")
+    if etiquetas is None:
+        etiquetas = [f"dígito {indice + 1}" for indice in range(len(valores))]
+
+    figura, ejes = plt.subplots(
+        len(valores), 1, figsize=(4.4, 1.9 + 1.0 * len(valores)), squeeze=False
+    )
+    ejes = ejes.ravel()
+    for eje, fila, etiqueta in zip(ejes, valores, etiquetas):
+        elegido = int(fila.argmax())
+        colores = ["#d1d5db"] * len(fila)
+        colores[elegido] = "#2563eb"
+        eje.bar(np.arange(len(fila)), fila, color=colores)
+        eje.set_xticks(np.arange(len(fila)))
+        eje.set_xlim(-0.6, len(fila) - 0.4)
+        eje.set_ylim(0, 1.02)
+        eje.set_ylabel("prob.", fontsize=7)
+        eje.set_title(f"{etiqueta} → {elegido} ({fila[elegido]:.1%})", fontsize=8)
+        eje.tick_params(labelsize=6)
+    ejes[-1].set_xlabel("dígito", fontsize=8)
+    figura.suptitle(titulo, fontsize=9)
+    figura.tight_layout()
+    return figura
+
+
+def lienzo_segmentado(
+    vista: np.ndarray,
+    cajas: list[tuple[int, int, int, int]],
+    etiquetas: list[str],
+    titulo: str = "Entrada · lo que dibujaste",
+) -> plt.Figure:
+    """El dibujo completo con la caja y la lectura de cada dígito detectado."""
+    figura, eje = plt.subplots(figsize=(3.2, 3.2))
+    eje.imshow(np.asarray(vista), cmap="gray", vmin=0, vmax=1, interpolation="nearest")
+    for (arriba, izquierda, abajo, derecha), etiqueta in zip(cajas, etiquetas):
+        eje.add_patch(
+            plt.Rectangle(
+                (izquierda, arriba),
+                derecha - izquierda,
+                abajo - arriba,
+                fill=False,
+                edgecolor="#22c55e",
+                lw=1.6,
+            )
+        )
+        eje.text(
+            izquierda + 1,
+            arriba + 1,
+            etiqueta,
+            color="#22c55e",
+            fontsize=11,
+            fontweight="bold",
+            va="top",
+        )
+    eje.set_title(titulo, fontsize=9)
+    eje.axis("off")
     figura.tight_layout()
     return figura
 
@@ -160,48 +209,6 @@ def regresion(
     eje.set_ylabel("y", fontsize=8)
     eje.set_title(titulo, fontsize=9)
     eje.tick_params(labelsize=7)
-    eje.legend(fontsize=7, loc="best")
-    figura.tight_layout()
-    return figura
-
-
-# ----------------------------------------------------------- series de tiempo
-
-
-def entrada_serie(ventana: np.ndarray, titulo: str = "Entrada · ventana") -> plt.Figure:
-    """Las muestras que recibe la red de series."""
-    figura, eje = plt.subplots(figsize=(5.2, 2.2))
-    eje.plot(np.asarray(ventana).ravel(), color=redes.COLOR_ENTRADA, lw=1.2)
-    eje.set_title(titulo, fontsize=9)
-    eje.set_xlabel("muestra", fontsize=8)
-    eje.set_ylabel("valor", fontsize=8)
-    eje.tick_params(labelsize=7)
-    eje.grid(alpha=0.25)
-    figura.tight_layout()
-    return figura
-
-
-def salida_serie(
-    real: np.ndarray,
-    predicho: np.ndarray,
-    titulo: str = "Salida · pronóstico",
-    color: str | None = None,
-) -> plt.Figure:
-    """El futuro real contra el que pronosticó la red."""
-    figura, eje = plt.subplots(figsize=(5.2, 2.2))
-    eje.plot(np.asarray(real).ravel(), color=redes.COLOR_REAL, lw=1.8, label="real")
-    eje.plot(
-        np.asarray(predicho).ravel(),
-        color=color or "#2563eb",
-        lw=1.4,
-        ls="--",
-        label="pronóstico",
-    )
-    eje.set_title(titulo, fontsize=9)
-    eje.set_xlabel("muestra futura", fontsize=8)
-    eje.set_ylabel("valor del sensor", fontsize=8)
-    eje.tick_params(labelsize=7)
-    eje.grid(alpha=0.25)
     eje.legend(fontsize=7, loc="best")
     figura.tight_layout()
     return figura

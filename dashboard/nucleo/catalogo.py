@@ -20,7 +20,6 @@ from . import redes, rutas
 FAMILIAS = {
     "digitos": "Dígitos escritos a mano",
     "regresion": "Regresión de una función",
-    "series": "Series de tiempo",
 }
 
 
@@ -103,46 +102,6 @@ REDES: tuple[Red, ...] = (
         metrica="error cuadrático en prueba",
         notas="Tres capas ocultas de 64 neuronas.",
     ),
-    Red(
-        clave="serie_dnn",
-        nombre="Serie · DNN",
-        familia="series",
-        entrada="ventana de muestras",
-        salida="las siguientes muestras del sensor",
-        constructor=redes.serie_dnn,
-        metrica="error cuadrático en prueba",
-        notas="Densa sobre la ventana entera.",
-    ),
-    Red(
-        clave="serie_rnn",
-        nombre="Serie · RNN",
-        familia="series",
-        entrada="ventana de muestras",
-        salida="las siguientes muestras del sensor",
-        constructor=redes.serie_rnn,
-        metrica="error cuadrático en prueba",
-        notas="SimpleRNN de 32 unidades.",
-    ),
-    Red(
-        clave="serie_lstm",
-        nombre="Serie · LSTM",
-        familia="series",
-        entrada="ventana de muestras",
-        salida="las siguientes muestras del sensor",
-        constructor=redes.serie_lstm,
-        metrica="error cuadrático en prueba",
-        notas="LSTM de 32 unidades.",
-    ),
-    Red(
-        clave="serie_gru",
-        nombre="Serie · GRU",
-        familia="series",
-        entrada="ventana de muestras",
-        salida="las siguientes muestras del sensor",
-        constructor=redes.serie_gru,
-        metrica="error cuadrático en prueba",
-        notas="GRU de 32 unidades.",
-    ),
 )
 
 POR_CLAVE = {red.clave: red for red in REDES}
@@ -191,24 +150,8 @@ def redes_con_ficha() -> list[Red]:
     return [red(clave) for clave in POR_CLAVE]
 
 
-def config_series() -> dict:
-    """Ventana, horizonte y serie con la que se entrenaron las redes de series.
-
-    Se lee del JSON para que la interfaz se adapte sola si algún día se
-    reentrena con `--completo` (ventana 1000, horizonte 200).
-    """
-    config = _leer_json().get("series", {})
-    return {
-        "ventana": int(config.get("ventana", redes.VENTANA)),
-        "horizonte": int(config.get("horizonte", redes.HORIZONTE)),
-        "paso": int(config.get("paso", redes.PASO)),
-        "n": int(config.get("n", 16000)),
-        "semilla": int(config.get("semilla", 42)),
-    }
-
-
 def completo() -> bool:
-    """Si están los ocho artefactos. Si falta alguno, la app avisa y no miente."""
+    """Si están los cuatro artefactos. Si falta alguno, la app avisa y no miente."""
     return all(red.activa for red in REDES)
 
 

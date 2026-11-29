@@ -13,10 +13,6 @@ densa                  `scratchpad_General(2)` celda 2 (64-64-10)
 convolucional          `Copia_de_Perceptrones (4)` celda 10 (32-64)
 lineal                 `scratchpad_General(2)` celdas 15-18
 coseno                 `scratchpad_General(2)` celdas 20-24
-serie_dnn              `scratchpad_General(2)` celda 32
-serie_rnn              `scratchpad_General(2)` celda 32
-serie_lstm             `scratchpad_General(2)` celda 32
-serie_gru              `scratchpad_General(2)` celda 32
 =====================  ====================================================
 """
 
@@ -33,22 +29,6 @@ PIXELES = LADO * LADO
 CLASES = 10
 """Dígitos del 0 al 9."""
 
-VENTANA = 250
-"""Muestras que se le dan a una red de series de tiempo (perfil rápido).
-
-El cuaderno usa 1000. Con 1000 una época de LSTM tarda ~1,6 min en CPU; con
-250 tarda ~6 s. El entrenador acepta `--completo` para reproducir 1000/200.
-"""
-
-HORIZONTE = 50
-"""Muestras que predice una red de series de tiempo (perfil rápido)."""
-
-VENTANA_CUADERNO = 1000
-HORIZONTE_CUADERNO = 200
-
-PASO = 100
-"""Separación entre ventanas consecutivas."""
-
 COLOR_ENTRADA = "tab:blue"
 COLOR_REAL = "black"
 COLORES = {
@@ -56,10 +36,6 @@ COLORES = {
     "convolucional": "tab:orange",
     "lineal": "tab:cyan",
     "coseno": "tab:purple",
-    "serie_dnn": "tab:blue",
-    "serie_rnn": "tab:orange",
-    "serie_lstm": "tab:green",
-    "serie_gru": "tab:red",
 }
 
 
@@ -113,45 +89,3 @@ def coseno() -> tf.keras.Model:
     x = tf.keras.layers.Dense(64, activation="relu", name="oculta_3")(x)
     salida = tf.keras.layers.Dense(1, activation="linear", name="salida")(x)
     return tf.keras.Model(entrada, salida, name="coseno")
-
-
-# ----------------------------------------------------------- series de tiempo
-
-
-def serie_dnn(ventana: int = VENTANA, horizonte: int = HORIZONTE) -> tf.keras.Model:
-    """Densa sobre la ventana entera: mira las 250 muestras de golpe."""
-    entrada = tf.keras.layers.Input((ventana,), name="ventana")
-    x = tf.keras.layers.Dense(64, activation="relu", name="oculta")(entrada)
-    salida = tf.keras.layers.Dense(horizonte, name="salida")(x)
-    return tf.keras.Model(entrada, salida, name="serie_dnn")
-
-
-def serie_rnn(ventana: int = VENTANA, horizonte: int = HORIZONTE) -> tf.keras.Model:
-    entrada = tf.keras.layers.Input((ventana, 1), name="ventana")
-    x = tf.keras.layers.SimpleRNN(32, name="recurrente")(entrada)
-    salida = tf.keras.layers.Dense(horizonte, name="salida")(x)
-    return tf.keras.Model(entrada, salida, name="serie_rnn")
-
-
-def serie_lstm(ventana: int = VENTANA, horizonte: int = HORIZONTE) -> tf.keras.Model:
-    entrada = tf.keras.layers.Input((ventana, 1), name="ventana")
-    x = tf.keras.layers.LSTM(32, name="memoria")(entrada)
-    salida = tf.keras.layers.Dense(horizonte, name="salida")(x)
-    return tf.keras.Model(entrada, salida, name="serie_lstm")
-
-
-def serie_gru(ventana: int = VENTANA, horizonte: int = HORIZONTE) -> tf.keras.Model:
-    entrada = tf.keras.layers.Input((ventana, 1), name="ventana")
-    x = tf.keras.layers.GRU(32, name="compuerta")(entrada)
-    salida = tf.keras.layers.Dense(horizonte, name="salida")(x)
-    return tf.keras.Model(entrada, salida, name="serie_gru")
-
-
-def constructor_serie(clave: str):
-    """Devuelve el constructor de una red de series a partir de su clave."""
-    return {
-        "serie_dnn": serie_dnn,
-        "serie_rnn": serie_rnn,
-        "serie_lstm": serie_lstm,
-        "serie_gru": serie_gru,
-    }[clave]

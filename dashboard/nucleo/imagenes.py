@@ -146,6 +146,12 @@ def _escalar_al_lienzo(parche: np.ndarray) -> np.ndarray:
     return lienzo
 
 
+def parche_de_caja(gris: np.ndarray, caja: tuple[int, int, int, int]) -> np.ndarray:
+    """Recorta una caja y la encaja en el parche 28×28 de MNIST (trazo de 20)."""
+    arriba, izquierda, abajo, derecha = caja
+    return _escalar_al_lienzo(gris[arriba:abajo, izquierda:derecha])
+
+
 def preparar_desde_grises(
     gris: np.ndarray, invertir: bool | None = None
 ) -> np.ndarray:
@@ -165,9 +171,7 @@ def preparar_desde_grises(
     if caja is None:
         return np.zeros((LADO, LADO), dtype=np.float32)
 
-    arriba, izquierda, abajo, derecha = caja
-    recorte = gris[arriba:abajo, izquierda:derecha]
-    return _escalar_al_lienzo(recorte)
+    return parche_de_caja(gris, caja)
 
 
 def preparar_28x28(imagen: Image.Image, invertir: bool | None = None) -> np.ndarray:

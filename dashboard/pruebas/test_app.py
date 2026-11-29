@@ -24,6 +24,8 @@ pytestmark = pytest.mark.skipif(
     reason=f"faltan modelos entrenados: {', '.join(catalogo.faltantes())}",
 )
 
+ORIGENES = ["Dibujo propio", "Muestra de MNIST", "Imagen propia"]
+
 
 @pytest.fixture(scope="module")
 def app():
@@ -39,13 +41,21 @@ def _interruptor(at, clave: str):
     raise AssertionError(f"no existe el interruptor de {clave}")
 
 
-def _encender(at, clave: str):
+def _encender(at, clave: str) -> None:
     if not _interruptor(at, clave).value:
         _interruptor(at, clave).set_value(True).run()
 
 
-def _predicciones(at) -> int:
-    return len([metrica for metrica in at.metric if metrica.label == "Predicción"])
+def _etiquetas(at) -> list[str]:
+    return [metrica.label for metrica in at.metric]
+
+
+def _tabla(at, columna: str):
+    """La tabla comparativa que tiene esa columna, o `None` si no se dibujó."""
+    for tabla in at.dataframe:
+        if columna in tabla.value.columns:
+            return tabla.value
+    return None
 
 
 def test_la_pagina_dibuja_sin_excepciones(app):
@@ -54,16 +64,14 @@ def test_la_pagina_dibuja_sin_excepciones(app):
 
 def test_hay_un_interruptor_por_red(app):
     claves = {interruptor.key for interruptor in app.toggle}
-    esperadas = {f"on_{red.clave}" for red in catalogo.REDES}
-    assert claves == esperadas
+    assert claves == {f"on_{red.clave}" for red in catalogo.REDES}
     assert all(interruptor.value for interruptor in app.toggle)
 
 
-def test_las_tres_familias_estan_en_pestanas(app):
+def test_las_dos_familias_estan_en_pestanas(app):
     if not hasattr(app, "tabs"):
         pytest.skip("esta versión de AppTest no expone las pestañas")
-    etiquetas = [pestana.label for pestana in app.tabs]
-    assert etiquetas == ["Dígitos", "Regresión", "Series de tiempo"]
+    assert [pestana.label for pestana in app.tabs] == ["Dígitos", "Regresión"]
 
 
 def test_la_entrada_por_defecto_es_el_lienzo():
@@ -73,11 +81,11 @@ def test_la_entrada_por_defecto_es_el_lienzo():
     origenes = [radio for radio in at.radio if radio.key == "dig_origen"]
     assert len(origenes) == 1
     assert origenes[0].value == "Dibujo propio"
-    assert origenes[0].options == ["Dibujo propio", "Muestra de MNIST", "Imagen propia"]
-    # sin trazo todavía, el panel usa una muestra de relleno y lo avisa
-    assert "Dibuja en el lienzo para reemplazar la muestra de relleno." in [
-        info.value for info in at.info
-    ]
+    assert origenes[0].options == ORIGENES
+    assert (
+        "Dibuja en el lienzo. Si escribes **34**, cada red lee un 3 y un 4."
+        in [info.value for info in at.info]
+    )
     assert at.exception == []
 
 
@@ -88,45 +96,49 @@ def test_el_lienzo_esta_disponible():
     assert "streamlit-drawable-canvas" in requisitos
 
 
-def test_cada_red_activa_aporta_su_prediccion(app):
-    """Dos de dígitos y dos de regresión: cuatro paneles con 'Predicción'."""
-    assert _predicciones(app) == 4
-    etiquetas = [metrica.label for metrica in app.metric]
-    assert "Confianza" in etiquetas
-    assert "Exactitud" in etiquetas
-    assert "MSE en esta ventana" in etiquetas
+def test_cada_red_activa_aporta_su_lectura(app):
+    """Dos paneles de dígitos y dos de regresión, cada uno con su salida."""
+    etiquetas = _etiquetas(app)
+    assert etiquetas.count("Números leídos") == 2
+    assert etiquetas.count("Confianza media") == 2
+    assert etiquetas.count("Predicción") == 2
 
 
 def test_apagar_una_red_la_saca_de_la_comparacion(app):
     _encender(app, "convolucional")
-    antes = _predicciones(app)
+    assert _tabla(app, "Números leídos") is not None
 
     try:
         _interruptor(app, "convolucional").set_value(False).run()
         assert app.exception == []
         assert _interruptor(app, "convolucional").value is False
         assert "Red desactivada." in [info.value for info in app.info]
-        assert _predicciones(app) == antes - 1
+        assert _etiquetas(app).count("Números leídos") == 1
+        # con una sola red activa no hay nada que comparar
+        assert _tabla(app, "Números leídos") is None
     finally:
         _encender(app, "convolucional")
 
-    assert _predicciones(app) == antes
+    assert _etiquetas(app).count("Números leídos") == 2
+    assert _tabla(app, "Números leídos") is not None
 
 
 def test_la_tabla_de_digitos_compara_las_dos_redes(app):
     _encender(app, "densa")
     _encender(app, "convolucional")
 
-    columnas = {columna for tabla in app.dataframe for columna in tabla.value.columns}
-    assert "Dígito" in columnas
-    assert "Exactitud en prueba" in columnas
-    assert "¿Acierta?" in columnas
+    tabla = _tabla(app, "Números leídos")
+    assert tabla is not None
+    assert len(tabla) == 2
+    assert {"Números leídos", "Confianza media", "Exactitud en prueba"} <= set(tabla.columns)
+    assert "¿Acierta?" in tabla.columns
 
 
-def test_la_tabla_de_series_compara_las_cuatro_redes(app):
-    columnas = {columna for tabla in app.dataframe for columna in tabla.value.columns}
-    assert "MSE en esta ventana" in columnas
-    assert "MSE en prueba" in columnas
+def test_la_tabla_de_regresion_compara_las_dos_redes(app):
+    tabla = _tabla(app, "Error cuadrático en prueba")
+    assert tabla is not None
+    assert len(tabla) == 2
+    assert {"Predicción", "Real", "Error"} <= set(tabla.columns)
 
 
 def test_cambiar_de_muestra_cambia_la_entrada(app):
@@ -139,4 +151,4 @@ def test_cambiar_de_muestra_cambia_la_entrada(app):
     deslizador.set_value(7).run()
     assert app.exception == []
     assert [s for s in app.slider if s.key == "dig_indice"][0].value == 7
-    assert _predicciones(app) == 4
+    assert _etiquetas(app).count("Números leídos") == 2

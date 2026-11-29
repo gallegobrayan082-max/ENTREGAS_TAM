@@ -9,11 +9,12 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from nucleo import catalogo, datos, redes
+from nucleo import catalogo, datos, redes, segmentacion
 from nucleo.imagenes import (
     binarizar,
     caja_de_tinta,
     de_lienzo,
+    parche_de_caja,
     preparar_28x28,
     preparar_desde_grises,
 )
@@ -22,12 +23,11 @@ from nucleo.imagenes import (
 # ------------------------------------------------------------------ catálogo
 
 
-def test_hay_ocho_redes_en_tres_familias():
-    assert len(catalogo.REDES) == 8
-    assert {red.familia for red in catalogo.REDES} == {"digitos", "regresion", "series"}
+def test_hay_cuatro_redes_en_dos_familias():
+    assert len(catalogo.REDES) == 4
+    assert {red.familia for red in catalogo.REDES} == {"digitos", "regresion"}
     assert len(catalogo.de_familia("digitos")) == 2
     assert len(catalogo.de_familia("regresion")) == 2
-    assert len(catalogo.de_familia("series")) == 4
 
 
 def test_cada_red_declara_su_entrada_y_su_salida():
@@ -53,10 +53,6 @@ def test_las_claves_son_unicas():
         ("convolucional", (None, 28, 28, 1), (None, 10)),
         ("lineal", (None, 1), (None, 1)),
         ("coseno", (None, 1), (None, 1)),
-        ("serie_dnn", (None, 250), (None, 50)),
-        ("serie_rnn", (None, 250, 1), (None, 50)),
-        ("serie_lstm", (None, 250, 1), (None, 50)),
-        ("serie_gru", (None, 250, 1), (None, 50)),
     ],
 )
 def test_la_arquitectura_coincide_con_lo_que_promete(clave, forma_entrada, forma_salida):
@@ -73,39 +69,6 @@ def test_la_convolucional_tiene_las_capas_que_la_interfaz_busca():
 
 
 # ------------------------------------------------------------------- datos
-
-
-def test_la_serie_se_parte_por_tiempo_sin_solaparse():
-    tramos = datos.partir_serie(ventana=100, horizonte=20, paso=50)
-    largo_ventana = tramos["x_train"].shape[1]
-    salida = tramos["y_train"].shape[1]
-    assert largo_ventana == 100
-    assert salida == 20
-    assert len(tramos["x_train"]) > len(tramos["x_test"])
-    for nombre in ("x_train", "y_train", "x_val", "y_val", "x_test", "y_test"):
-        assert tramos[nombre].ndim == 2
-        assert tramos[nombre].dtype == np.float32
-
-
-def test_la_normalizacion_usa_solo_el_tramo_de_entrenamiento():
-    serie = datos.serie_sintetica(4000, semilla=7)
-    tramos = datos.partir_serie(serie=serie, ventana=50, horizonte=10, paso=25)
-    esperado = float(serie[: int(len(serie) * 0.70)].mean())
-    assert tramos["media"] == pytest.approx(esperado)
-    # el tramo de prueba es futuro: su media no se usa para normalizar
-    assert tramos["media"] != pytest.approx(float(serie[-500:].mean()), abs=1e-4)
-
-
-def test_desnormalizar_deshace_la_normalizacion():
-    valores = np.array([-1.0, 0.0, 1.0], dtype="float32")
-    crudo = datos.desnormalizar(valores, media=20.0, desviacion=2.0)
-    assert np.allclose(crudo, [18.0, 20.0, 22.0])
-
-
-def test_las_entradas_de_series_respetan_la_forma_de_cada_red():
-    ventanas = np.zeros((4, 100), dtype="float32")
-    assert datos.preparar_entrada_serie(ventanas, "serie_dnn").shape == (4, 100)
-    assert datos.preparar_entrada_serie(ventanas, "serie_lstm").shape == (4, 100, 1)
 
 
 def test_la_recta_y_el_coseno_son_los_del_cuaderno():
@@ -210,3 +173,55 @@ def test_la_red_siempre_recibe_blanco_sobre_negro():
         assert parche.shape == (28, 28)
         assert parche.max() > 0.8  # hay trazo claro
         assert float(np.median(parche)) < 0.2  # el fondo es negro
+
+# ------------------------------------------------------------- segmentación
+
+
+def _lienzo_con_digitos(cantidad: int = 2) -> np.ndarray:
+    """Un lienzo con trazos verticales separados, uno por dígito."""
+    gris = np.zeros((280, 280), dtype=np.float32)
+    for indice in range(cantidad):
+        izquierda = 30 + indice * 110
+        gris[60:220, izquierda : izquierda + 22] = 1.0
+        gris[190:212, izquierda : izquierda + 70] = 1.0
+    return gris
+
+
+def test_dos_digitos_separados_dan_dos_bloques_de_izquierda_a_derecha():
+    gris = _lienzo_con_digitos(2)
+    cajas = segmentacion.digitos(gris)
+
+    assert len(cajas) == 2
+    assert cajas[0][1] < cajas[1][1]  # ordenados por la izquierda
+    parches = [parche_de_caja(gris, caja) for caja in cajas]
+    assert all(parche.shape == (28, 28) for parche in parches)
+    assert all(float(parche.max()) > 0.8 for parche in parches)
+
+
+def test_dos_trazos_pegados_de_lado_se_separan_por_la_columna_vacia():
+    """El caso del `34`: aunque los trazos casi se toquen, son dos bloques."""
+    gris = np.zeros((120, 120), dtype=np.float32)
+    gris[20:100, 20:40] = 1.0
+    gris[20:100, 41:61] = 1.0  # un solo píxel de aire entre los dos
+
+    assert len(segmentacion.digitos(gris)) == 2
+
+
+def test_una_mota_suelta_no_cuenta_como_digito():
+    gris = _lienzo_con_digitos(1)
+    gris[10:13, 250:253] = 1.0  # el punto que dejó el ratón
+
+    cajas = segmentacion.digitos(gris)
+    assert len(cajas) == 1
+    assert cajas[0][1] < 100  # se queda el trazo grande, no la mota
+
+
+def test_la_caja_de_un_solo_bloque_coincide_con_la_caja_de_tinta():
+    """Dos formas de calcular la misma caja tienen que dar lo mismo."""
+    gris = _lienzo_con_digitos(1)
+    assert segmentacion.digitos(gris) == [caja_de_tinta(gris)]
+
+
+def test_un_lienzo_vacio_no_detecta_nada():
+    vacio = np.zeros((280, 280), dtype=np.float32)
+    assert segmentacion.digitos(vacio) == []
