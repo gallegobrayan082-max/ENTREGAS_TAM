@@ -171,7 +171,7 @@ dos, que es el ruido del muestreo, no un límite del modelo.
 ## Estructura
 
 ```
-dashboard/
+dashboard_1/
 ├── app.py                 la página: pestañas, paneles, interruptores, tablas
 ├── nucleo/
 │   ├── rutas.py           dónde viven los artefactos
