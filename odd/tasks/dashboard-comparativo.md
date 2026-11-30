@@ -1,12 +1,12 @@
 # Dashboard comparativo de redes neuronales
 
-Rama `feat/dashboard-comparativo`. Entrega autocontenida en `dashboard_1/`.
-Entrenador: `.venv/bin/python -m nucleo.entrenar` (desde `dashboard_1/`).
+Rama `feat/dashboard-comparativo`. Entrega autocontenida en `DASHBOARD 1/`.
+Entrenador: `.venv/bin/python -m nucleo.entrenar` (desde `DASHBOARD 1/`).
 
 ## Specs
 
 - **S1** — "crea una carpeta llamada dashboard dentro de entregables". La
-  entrega vive en `ENTREGAS/dashboard_1/` y no importa nada de `ACTIVIDAD 1/`.
+  entrega vive en `ENTREGAS/DASHBOARD 1/` y no importa nada de `ACTIVIDAD 1/`.
 - **S2** — "el modelo debe de tener donde cambiar de red neuronal (tomada de
   los notebook como la red densa la red convolucional, series de tiempo, etc)".
   Cuatro redes en dos familias: densa y convolucional (dígitos), regresión
@@ -58,7 +58,7 @@ Entrenador: `.venv/bin/python -m nucleo.entrenar` (desde `dashboard_1/`).
 
 ## Restricciones de la entrega
 
-- Artefactos entrenados y versionados en `dashboard_1/artefactos/`: la app no
+- Artefactos entrenados y versionados en `DASHBOARD 1/artefactos/`: la app no
   entrena al abrirse.
 - Sin dependencias nuevas fuera de `streamlit-drawable-canvas==0.9.3`, fijada
   porque la 0.13 falla al importar con Streamlit 1.67 (API de componentes v2).

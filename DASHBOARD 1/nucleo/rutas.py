@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-"""Carpeta `dashboard_1/`."""
+"""Carpeta `DASHBOARD 1/`."""
 
 ARTEFACTOS = RAIZ / "artefactos"
 """Modelos entrenados (`.keras`) y el catálogo con sus fichas."""
