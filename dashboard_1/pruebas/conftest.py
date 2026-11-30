@@ -1,4 +1,4 @@
-"""Deja `dashboard/` en el `sys.path` para que las pruebas importen `nucleo`."""
+"""Deja `dashboard_1/` en el `sys.path` para que las pruebas importen `nucleo`."""
 
 from __future__ import annotations
 
