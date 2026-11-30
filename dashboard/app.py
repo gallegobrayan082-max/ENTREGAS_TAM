@@ -2,7 +2,7 @@
 
     .venv/bin/python -m streamlit run app.py
 
-Dos familias, cuatro redes, un mismo lienzo por familia para que la comparación
+Tres familias, ocho redes, una misma entrada por familia para que la comparación
 sea justa:
 
 - **Dígitos**: la densa y la convolucional reciben la *misma* imagen: una
@@ -10,6 +10,9 @@ sea justa:
   la entrada llega en blanco sobre negro, como MNIST, y si hay varios números
   cada red lee cada bloque de tinta por separado.
 - **Regresión**: la lineal y la del coseno reciben el *mismo* punto relativo.
+- **Series de tiempo**: la DNN, la RNN, la LSTM y la GRU reciben la *misma*
+  ventana de la *misma* señal, elegida entre seno, coseno y la serie sintética
+  con ruido del cuaderno, y pronostican el mismo horizonte.
 
 Cada panel dibuja su entrada y su salida y tiene un interruptor. Apagar una red
 la saca del lienzo y de la tabla comparativa; las demás no se mueven.
@@ -66,8 +69,12 @@ def dibujar(figura: plt.Figure) -> None:
     plt.close(figura)
 
 
-def cabecera(ficha: catalogo.Red) -> bool:
-    """Título, interruptor y contrato de entrada/salida de un panel."""
+def cabecera(ficha: catalogo.Red, mostrar_metrica: bool = True) -> bool:
+    """Título, interruptor y contrato de entrada/salida de un panel.
+
+    En series la métrica de la ficha es la media de las tres señales, así que
+    el panel la oculta y muestra la de la señal elegida.
+    """
     titulo, interruptor = st.columns([0.66, 0.34])
     titulo.markdown(f"#### {ficha.nombre}")
     activa = interruptor.toggle(
@@ -75,7 +82,7 @@ def cabecera(ficha: catalogo.Red) -> bool:
     )
     st.caption(f"**Entrada:** {ficha.entrada}")
     st.caption(f"**Salida:** {ficha.salida}")
-    if ficha.valor is not None:
+    if mostrar_metrica and ficha.valor is not None:
         st.caption(f"**{ficha.metrica.capitalize()}:** {ficha.valor_texto}")
     return activa
 
@@ -124,6 +131,32 @@ def _lienzo(columna) -> np.ndarray | None:
     if float(trazo.max()) <= 0.05:  # el lienzo sigue vacío
         return None
     return trazo
+
+
+@st.cache_resource(show_spinner=False)
+def modelo_serie(clave: str, senal: str):
+    """Un artefacto por red y señal; se carga una vez por sesión."""
+    return catalogo.cargar(clave, senal)
+
+
+def _ventana_y_horizonte() -> tuple[int, int]:
+    """La ventana y el horizonte con los que se entrenó la familia de series."""
+    ficha = catalogo.de_familia("series")[0].ficha
+    return int(ficha.get("w", 250)), int(ficha.get("p", 50))
+
+
+@st.cache_data(show_spinner=False)
+def ventanas_de_prueba(senal: str) -> tuple[np.ndarray, np.ndarray, float, float]:
+    """Las ventanas del tramo de prueba de una señal, ya normalizadas.
+
+    Se cachean por señal porque partir y ventanear la serie aleatoria en cada
+    rerun sería trabajo repetido para el mismo resultado.
+    """
+    w, p = _ventana_y_horizonte()
+    _, y = datos.senales()[senal]
+    _, _, test, media, desviacion = datos.partir_serie(y)
+    entradas, objetivos = datos.ventanas(test, w, p)
+    return entradas, objetivos, media, desviacion
 
 
 # ------------------------------------------------------------------ dígitos
@@ -402,11 +435,126 @@ def pestana_regresion() -> None:
         st.dataframe(pd.DataFrame(resultados), hide_index=True, width="stretch")
 
 
+# -------------------------------------------------------------------- series
+
+
+def pestana_series() -> None:
+    with st.container(border=True):
+        columna_senal, columna_ventana = st.columns([0.32, 0.68])
+        nombre = columna_senal.radio(
+            "Señal compartida",
+            list(datos.SENALES),
+            horizontal=True,
+            key="ser_senal",
+            help="Las cuatro redes reciben la misma ventana de esta señal.",
+        )
+        senal = datos.SENALES[nombre]
+        entradas, objetivos, media, desviacion = ventanas_de_prueba(senal)
+
+        if len(entradas) == 0:
+            columna_ventana.warning(
+                "La señal es demasiado corta para la ventana con la que se entrenó."
+            )
+            return
+
+        indice = columna_ventana.slider(
+            "Ventana del tramo de prueba",
+            0,
+            len(entradas) - 1,
+            len(entradas) - 1,
+            key="ser_ventana",
+            help="La última ventana es la más reciente del tramo de prueba.",
+        )
+
+    ventana = entradas[indice]
+    real = datos.desnormalizar(objetivos[indice], media, desviacion)
+    st.caption(
+        f"Señal **{nombre}** · entrada de {len(ventana)} muestras · "
+        f"horizonte de {len(real)} · ventana {indice + 1} de {len(entradas)}"
+    )
+
+    familia = catalogo.de_familia("series")
+    columnas = st.columns(len(familia), gap="large")
+    resultados = []
+    predicciones: dict[str, np.ndarray] = {}
+
+    for columna, base in zip(columnas, familia):
+        ficha = catalogo.red(base.clave)
+        with columna, st.container(border=True):
+            if not cabecera(ficha, mostrar_metrica=False):
+                st.info("Red desactivada.")
+                continue
+
+            red = modelo_serie(ficha.clave, senal)
+            if len(red.input_shape) == 3:
+                entrada = ventana.reshape(1, -1, 1)
+            else:
+                entrada = ventana.reshape(1, -1)
+
+            pronostico = datos.desnormalizar(
+                np.asarray(red(entrada, training=False))[0], media, desviacion
+            )
+            error = float(np.mean((pronostico - real) ** 2))
+            en_prueba = ficha.ficha.get("valores", {}).get(senal)
+            en_prueba_real = (
+                float(en_prueba) * desviacion**2 if en_prueba is not None else None
+            )
+
+            indicadores = st.columns(2)
+            indicadores[0].metric("MSE en esta ventana", f"{error:.4f}")
+            indicadores[1].metric(
+                "MSE en prueba",
+                f"{en_prueba_real:.4f}" if en_prueba_real is not None else "—",
+            )
+
+            dibujar(
+                graficas.serie_entrada(
+                    np.arange(len(ventana)),
+                    ventana,
+                    f"{ficha.nombre} · entrada",
+                )
+            )
+            dibujar(
+                graficas.serie_salida(
+                    np.arange(len(real)),
+                    real,
+                    {ficha.nombre: pronostico},
+                    f"{ficha.nombre} · pronóstico",
+                )
+            )
+
+            predicciones[ficha.nombre] = pronostico
+            resultados.append(
+                {
+                    "Red": ficha.nombre,
+                    "MSE en esta ventana": round(error, 4),
+                    "MSE en prueba": (
+                        round(en_prueba_real, 4) if en_prueba_real is not None else None
+                    ),
+                }
+            )
+
+    if len(resultados) > 1:
+        st.subheader("Comparación")
+        dibujar(
+            graficas.serie_salida(
+                np.arange(len(real)),
+                real,
+                predicciones,
+                "Pronóstico de las redes activas sobre el mismo horizonte",
+            )
+        )
+        st.dataframe(pd.DataFrame(resultados), hide_index=True, width="stretch")
+        st.caption(
+            "Los dos errores están en la escala de la señal, no en la normalizada."
+        )
+
+
 # -------------------------------------------------------------------- página
 
 st.title("Comparador de redes neuronales")
 st.write(
-    "Cuatro redes de los cuadernos, agrupadas por familia. Dentro de cada "
+    "Ocho redes de los cuadernos, agrupadas en tres familias. Dentro de cada "
     "familia todas reciben **la misma entrada**, así que la comparación de "
     "salidas es justa. Cada panel se puede apagar por separado."
 )
@@ -419,7 +567,9 @@ with st.sidebar:
         "bloque de tinta por separado.\n"
         "- Cada panel muestra **entrada** y **salida** de su red.\n"
         "- El interruptor **Activa** saca la red del lienzo y de la tabla.\n"
-        "- La convolucional guarda sus **filtros y mapas** en el desplegable."
+        "- La convolucional guarda sus **filtros y mapas** en el desplegable.\n"
+        "- En series eliges la **señal** (seno, coseno o la aleatoria) y la "
+        "ventana de prueba; las cuatro redes pronostican el mismo horizonte."
     )
     st.divider()
     st.header("Estado de los modelos")
@@ -439,8 +589,10 @@ if not catalogo.completo():
     st.code(".venv/bin/python -m nucleo.entrenar", language="bash")
     st.stop()
 
-pestanas = st.tabs(["Dígitos", "Regresión"])
+pestanas = st.tabs(["Dígitos", "Regresión", "Series de tiempo"])
 with pestanas[0]:
     pestana_digitos()
 with pestanas[1]:
     pestana_regresion()
+with pestanas[2]:
+    pestana_series()

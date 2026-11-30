@@ -212,3 +212,63 @@ def regresion(
     eje.legend(fontsize=7, loc="best")
     figura.tight_layout()
     return figura
+
+
+# ------------------------------------------------------------------- series
+
+
+def serie_entrada(
+    t: np.ndarray, ventana: np.ndarray, titulo: str = "Entrada · ventana"
+) -> plt.Figure:
+    """La ventana de muestras que recibe la red de series."""
+    figura, eje = plt.subplots(figsize=(5.2, 2.6))
+    eje.plot(
+        np.asarray(t).ravel(),
+        np.asarray(ventana).ravel(),
+        color="#2563eb",
+        lw=1.5,
+    )
+    eje.set_xlabel("muestra", fontsize=8)
+    eje.set_ylabel("valor", fontsize=8)
+    eje.set_title(titulo, fontsize=9)
+    eje.tick_params(labelsize=7)
+    figura.tight_layout()
+    return figura
+
+
+def serie_salida(
+    t_futuro: np.ndarray,
+    real: np.ndarray,
+    predicciones: dict[str, np.ndarray],
+    titulo: str = "Salida · pronóstico",
+) -> plt.Figure:
+    """La señal real futura y una curva por red, en el mismo eje.
+
+    `predicciones` viene indexado por el nombre de la red para que la app solo
+    tenga que reunir lo que devolvió cada panel.
+    """
+    figura, eje = plt.subplots(figsize=(5.8, 2.9))
+    tiempo = np.asarray(t_futuro).ravel()
+    eje.plot(tiempo, np.asarray(real).ravel(), color="black", lw=2.0, label="real")
+
+    paleta = plt.get_cmap(PALETA)
+    for indice, (nombre, valores) in enumerate(predicciones.items()):
+        color = redes.COLORES.get(nombre) or paleta(indice % paleta.N)
+        eje.plot(
+            tiempo,
+            np.asarray(valores).ravel(),
+            color=color,
+            lw=1.4,
+            ls="--",
+            alpha=0.9,
+            label=nombre,
+        )
+
+    eje.set_xlabel("muestra", fontsize=8)
+    eje.set_ylabel("valor", fontsize=8)
+    eje.set_title(titulo, fontsize=9)
+    eje.tick_params(labelsize=7)
+    if predicciones:
+        eje.legend(fontsize=7, loc="best")
+    figura.tight_layout()
+    return figura

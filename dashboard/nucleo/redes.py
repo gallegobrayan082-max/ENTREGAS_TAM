@@ -13,6 +13,10 @@ densa                  `scratchpad_General(2)` celda 2 (64-64-10)
 convolucional          `Copia_de_Perceptrones (4)` celda 10 (32-64)
 lineal                 `scratchpad_General(2)` celdas 15-18
 coseno                 `scratchpad_General(2)` celdas 20-24
+serie_dnn              `scratchpad_General(2)` celda 32 (64 -> p)
+serie_rnn              `scratchpad_General(2)` celda 32 (SimpleRNN 32 -> p)
+serie_lstm             `scratchpad_General(2)` celda 32 (LSTM 32 -> p)
+serie_gru              `scratchpad_General(2)` celda 32 (GRU 32 -> p)
 =====================  ====================================================
 """
 
@@ -36,6 +40,10 @@ COLORES = {
     "convolucional": "tab:orange",
     "lineal": "tab:cyan",
     "coseno": "tab:purple",
+    "serie_dnn": "tab:blue",
+    "serie_rnn": "tab:orange",
+    "serie_lstm": "tab:green",
+    "serie_gru": "tab:red",
 }
 
 
@@ -89,3 +97,38 @@ def coseno() -> tf.keras.Model:
     x = tf.keras.layers.Dense(64, activation="relu", name="oculta_3")(x)
     salida = tf.keras.layers.Dense(1, activation="linear", name="salida")(x)
     return tf.keras.Model(entrada, salida, name="coseno")
+
+
+# ------------------------------------------------------------------- series
+
+
+def serie_dnn(w: int, p: int) -> tf.keras.Model:
+    """Ventana plana de `w` muestras que predice las `p` siguientes."""
+    entrada = tf.keras.layers.Input((w,), name="entrada")
+    x = tf.keras.layers.Dense(64, activation="relu", name="oculta")(entrada)
+    salida = tf.keras.layers.Dense(p, name="salida")(x)
+    return tf.keras.Model(entrada, salida, name="serie_dnn")
+
+
+def serie_rnn(w: int, p: int) -> tf.keras.Model:
+    """Recurrente simple sobre la ventana, un paso por muestra."""
+    entrada = tf.keras.layers.Input((w, 1), name="entrada")
+    x = tf.keras.layers.SimpleRNN(64, name="recurrente")(entrada)
+    salida = tf.keras.layers.Dense(p, name="salida")(x)
+    return tf.keras.Model(entrada, salida, name="serie_rnn")
+
+
+def serie_lstm(w: int, p: int) -> tf.keras.Model:
+    """LSTM de 32 unidades para retener dependencias largas de la ventana."""
+    entrada = tf.keras.layers.Input((w, 1), name="entrada")
+    x = tf.keras.layers.LSTM(64, name="recurrente")(entrada)
+    salida = tf.keras.layers.Dense(p, name="salida")(x)
+    return tf.keras.Model(entrada, salida, name="serie_lstm")
+
+
+def serie_gru(w: int, p: int) -> tf.keras.Model:
+    """GRU de 32 unidades, la variante compacta de la LSTM."""
+    entrada = tf.keras.layers.Input((w, 1), name="entrada")
+    x = tf.keras.layers.GRU(64, name="recurrente")(entrada)
+    salida = tf.keras.layers.Dense(p, name="salida")(x)
+    return tf.keras.Model(entrada, salida, name="serie_gru")

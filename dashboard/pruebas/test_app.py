@@ -68,10 +68,14 @@ def test_hay_un_interruptor_por_red(app):
     assert all(interruptor.value for interruptor in app.toggle)
 
 
-def test_las_dos_familias_estan_en_pestanas(app):
+def test_las_tres_familias_estan_en_pestanas(app):
     if not hasattr(app, "tabs"):
         pytest.skip("esta versión de AppTest no expone las pestañas")
-    assert [pestana.label for pestana in app.tabs] == ["Dígitos", "Regresión"]
+    assert [pestana.label for pestana in app.tabs] == [
+        "Dígitos",
+        "Regresión",
+        "Series de tiempo",
+    ]
 
 
 def test_la_entrada_por_defecto_es_el_lienzo():
@@ -97,11 +101,45 @@ def test_el_lienzo_esta_disponible():
 
 
 def test_cada_red_activa_aporta_su_lectura(app):
-    """Dos paneles de dígitos y dos de regresión, cada uno con su salida."""
+    """Dos paneles de dígitos, dos de regresión y cuatro de series."""
     etiquetas = _etiquetas(app)
     assert etiquetas.count("Números leídos") == 2
     assert etiquetas.count("Confianza media") == 2
     assert etiquetas.count("Predicción") == 2
+    assert etiquetas.count("MSE en esta ventana") == 4
+    assert etiquetas.count("MSE en prueba") == 4
+
+
+def test_la_pestana_de_series_compara_las_cuatro_redes(app):
+    tabla = _tabla(app, "MSE en esta ventana")
+    assert tabla is not None
+    assert len(tabla) == 4
+    assert "MSE en prueba" in tabla.columns
+
+
+def test_cambiar_de_senal_no_rompe_la_pestana(app):
+    for nombre in ["Coseno", "Aleatoria", "Seno"]:
+        [radio for radio in app.radio if radio.key == "ser_senal"][0].set_value(
+            nombre
+        ).run()
+        assert app.exception == []
+        assert _etiquetas(app).count("MSE en esta ventana") == 4
+        assert _tabla(app, "MSE en esta ventana") is not None
+
+
+def test_apagar_una_red_de_series_la_saca_de_la_tabla(app):
+    _encender(app, "serie_gru")
+    assert len(_tabla(app, "MSE en esta ventana")) == 4
+
+    try:
+        _interruptor(app, "serie_gru").set_value(False).run()
+        assert app.exception == []
+        assert _etiquetas(app).count("MSE en esta ventana") == 3
+        assert len(_tabla(app, "MSE en esta ventana")) == 3
+    finally:
+        _encender(app, "serie_gru")
+
+    assert len(_tabla(app, "MSE en esta ventana")) == 4
 
 
 def test_apagar_una_red_la_saca_de_la_comparacion(app):

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from functools import lru_cache
+from pathlib import Path
 from typing import Callable
 
 import tensorflow as tf
@@ -20,7 +21,26 @@ from . import redes, rutas
 FAMILIAS = {
     "digitos": "Dígitos escritos a mano",
     "regresion": "Regresión de una función",
+    "series": "Series de tiempo",
 }
+
+SENALES_SERIE = ("seno", "coseno", "aleatoria")
+"""Las tres señales que entrena cada red de series."""
+
+
+def archivo_serie(clave: str, senal: str) -> str:
+    """Nombre del `.keras` de una red de series para una señal concreta."""
+    return f"{clave}__{senal}.keras"
+
+
+def ruta_serie(clave: str, senal: str) -> Path:
+    """Ruta absoluta del artefacto de una red de series."""
+    return rutas.ARTEFACTOS / archivo_serie(clave, senal)
+
+
+def existe_serie(clave: str, senal: str) -> bool:
+    """Si el artefacto de esa combinación red/señal está en disco."""
+    return ruta_serie(clave, senal).is_file()
 
 
 @dataclass(frozen=True)
@@ -40,7 +60,12 @@ class Red:
 
     @property
     def activa(self) -> bool:
-        """Si el artefacto entrenado está en disco."""
+        """Si el artefacto entrenado está en disco.
+
+        Una red de series solo está completa cuando existen sus tres señales.
+        """
+        if self.familia == "series":
+            return all(existe_serie(self.clave, senal) for senal in SENALES_SERIE)
         return rutas.existe_modelo(self.clave)
 
     @property
@@ -102,6 +127,46 @@ REDES: tuple[Red, ...] = (
         metrica="error cuadrático en prueba",
         notas="Tres capas ocultas de 64 neuronas.",
     ),
+    Red(
+        clave="serie_dnn",
+        nombre="Serie densa",
+        familia="series",
+        entrada="una ventana de w muestras",
+        salida="las p muestras siguientes",
+        constructor=redes.serie_dnn,
+        metrica="error cuadrático en prueba",
+        notas="Dense 64 sobre la ventana plana, cuaderno scratchpad_General.",
+    ),
+    Red(
+        clave="serie_rnn",
+        nombre="Serie recurrente",
+        familia="series",
+        entrada="una ventana de w muestras",
+        salida="las p muestras siguientes",
+        constructor=redes.serie_rnn,
+        metrica="error cuadrático en prueba",
+        notas="SimpleRNN de 32 unidades sobre la ventana.",
+    ),
+    Red(
+        clave="serie_lstm",
+        nombre="Serie LSTM",
+        familia="series",
+        entrada="una ventana de w muestras",
+        salida="las p muestras siguientes",
+        constructor=redes.serie_lstm,
+        metrica="error cuadrático en prueba",
+        notas="LSTM de 32 unidades sobre la ventana.",
+    ),
+    Red(
+        clave="serie_gru",
+        nombre="Serie GRU",
+        familia="series",
+        entrada="una ventana de w muestras",
+        salida="las p muestras siguientes",
+        constructor=redes.serie_gru,
+        metrica="error cuadrático en prueba",
+        notas="GRU de 32 unidades sobre la ventana.",
+    ),
 )
 
 POR_CLAVE = {red.clave: red for red in REDES}
@@ -151,14 +216,41 @@ def redes_con_ficha() -> list[Red]:
 
 
 def completo() -> bool:
-    """Si están los cuatro artefactos. Si falta alguno, la app avisa y no miente."""
-    return all(red.activa for red in REDES)
+    """Si están todos los artefactos, incluidas las 12 combinaciones de series."""
+    return not faltantes()
 
 
 def faltantes() -> list[str]:
-    return [red.clave for red in REDES if not red.activa]
+    """Identificadores de lo que falta entrenar.
+
+    Las redes simples se identifican por su clave; cada combinación de series,
+    por `clave__senal`, para que la app pueda decir exactamente qué falta.
+    """
+    faltan: list[str] = []
+    for red in REDES:
+        if red.familia == "series":
+            for senal in SENALES_SERIE:
+                if not existe_serie(red.clave, senal):
+                    faltan.append(f"{red.clave}__{senal}")
+        elif not red.activa:
+            faltan.append(red.clave)
+    return faltan
 
 
-def cargar(clave: str) -> tf.keras.Model:
-    """Carga el modelo entrenado. Sin `compile`: aquí solo se predice."""
-    return tf.keras.models.load_model(rutas.ruta_modelo(clave), compile=False)
+def cargar(clave: str, senal: str | None = None) -> tf.keras.Model:
+    """Carga el modelo entrenado. Sin `compile`: aquí solo se predice.
+
+    En las redes de series hay un archivo por señal, así que `senal` es
+    obligatoria; en las demás se ignora.
+    """
+    base = POR_CLAVE[clave]
+    if base.familia != "series":
+        return tf.keras.models.load_model(rutas.ruta_modelo(clave), compile=False)
+
+    if senal is None:
+        raise ValueError(f"la red {clave} necesita la señal: senal=...")
+    if senal not in SENALES_SERIE:
+        raise ValueError(
+            f"señal desconocida {senal!r}; usa una de {', '.join(SENALES_SERIE)}"
+        )
+    return tf.keras.models.load_model(ruta_serie(clave, senal), compile=False)

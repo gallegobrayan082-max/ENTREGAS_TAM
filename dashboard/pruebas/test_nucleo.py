@@ -23,11 +23,17 @@ from nucleo.imagenes import (
 # ------------------------------------------------------------------ catálogo
 
 
-def test_hay_cuatro_redes_en_dos_familias():
-    assert len(catalogo.REDES) == 4
-    assert {red.familia for red in catalogo.REDES} == {"digitos", "regresion"}
+def test_hay_ocho_redes_en_tres_familias():
+    assert len(catalogo.REDES) == 8
+    assert {red.familia for red in catalogo.REDES} == {
+        "digitos",
+        "regresion",
+        "series",
+    }
     assert len(catalogo.de_familia("digitos")) == 2
     assert len(catalogo.de_familia("regresion")) == 2
+    assert len(catalogo.de_familia("series")) == 4
+    assert set(catalogo.SENALES_SERIE) == set(datos.SENALES.values())
 
 
 def test_cada_red_declara_su_entrada_y_su_salida():
@@ -41,6 +47,14 @@ def test_cada_red_declara_su_entrada_y_su_salida():
 def test_las_claves_son_unicas():
     claves = [red.clave for red in catalogo.REDES]
     assert len(claves) == len(set(claves))
+
+
+def test_cargar_una_red_de_series_exige_la_senal():
+    """Sin señal no se sabe qué archivo abrir; una señal rara también se rechaza."""
+    with pytest.raises(ValueError):
+        catalogo.cargar("serie_dnn")
+    with pytest.raises(ValueError):
+        catalogo.cargar("serie_dnn", senal="inexistente")
 
 
 # --------------------------------------------------------------------- formas
@@ -68,6 +82,29 @@ def test_la_convolucional_tiene_las_capas_que_la_interfaz_busca():
     assert modelo.get_layer("convolucion_2").get_weights()[0].shape == (3, 3, 32, 64)
 
 
+@pytest.mark.parametrize(
+    "constructor, forma_entrada, capa_recurrente",
+    [
+        (redes.serie_dnn, (250,), None),
+        (redes.serie_rnn, (250, 1), "recurrente"),
+        (redes.serie_lstm, (250, 1), "recurrente"),
+        (redes.serie_gru, (250, 1), "recurrente"),
+    ],
+)
+def test_las_arquitecturas_de_series_devuelven_p(
+    constructor, forma_entrada, capa_recurrente
+):
+    """Cada red acepta su forma `(w,)` o `(w, 1)` y predice `p` valores."""
+    w, p = 250, 50
+    modelo = constructor(w, p)
+    assert modelo.input_shape == (None, *forma_entrada)
+    assert modelo.output_shape == (None, p)
+    assert modelo.get_layer("entrada") is not None
+    assert modelo.get_layer("salida") is not None
+    if capa_recurrente is not None:
+        assert modelo.get_layer(capa_recurrente) is not None
+
+
 # ------------------------------------------------------------------- datos
 
 
@@ -76,6 +113,89 @@ def test_la_recta_y_el_coseno_son_los_del_cuaderno():
     assert np.allclose(y, 3 * x + 1)
     t, c = datos.datos_coseno()
     assert np.allclose(c, np.cos(2 * np.pi * 2 * t))
+
+
+def test_las_tres_senales_tienen_la_longitud_y_el_rango_esperados():
+    senales = datos.senales()
+    for clave in ("seno", "coseno"):
+        t, y = senales[clave]
+        assert len(t) == len(y) == 4000
+        assert t[0] == pytest.approx(-2.0)
+        assert t[-1] < 2.0
+        assert float(y.min()) >= -1.01
+        assert float(y.max()) <= 1.01
+        assert float(y.max()) > 0.99
+        assert float(y.min()) < -0.99
+
+    _, aleatoria = senales["aleatoria"]
+    assert len(aleatoria) == 40000
+    assert np.isfinite(aleatoria).all()
+    assert float(aleatoria.min()) > 18.0
+    assert float(aleatoria.max()) < 22.0
+
+
+def test_la_serie_aleatoria_se_repite_con_la_semilla():
+    primera = datos.senales()["aleatoria"][1].copy()
+    datos.senales.cache_clear()
+    segunda = datos.senales()["aleatoria"][1]
+    assert np.array_equal(primera, segunda)
+
+
+def test_la_particion_es_70_15_15_y_cronologica():
+    """Los tres tramos son contiguos y las estadísticas salen del entrenamiento."""
+    for clave in datos.SENALES.values():
+        _, y = datos.senales()[clave]
+        train, val, test, media, desv = datos.partir_serie(y)
+        n = len(y)
+        assert len(train) == int(n * 0.70)
+        assert len(val) == int(n * 0.85) - int(n * 0.70)
+        assert len(test) == n - int(n * 0.85)
+
+        assert np.allclose(
+            datos.desnormalizar(train, media, desv), y[: len(train)], atol=1e-3
+        )
+        assert np.allclose(
+            datos.desnormalizar(val, media, desv),
+            y[len(train) : len(train) + len(val)],
+            atol=1e-3,
+        )
+        assert np.allclose(
+            datos.desnormalizar(test, media, desv),
+            y[len(train) + len(val) :],
+            atol=1e-3,
+        )
+
+        assert media == pytest.approx(
+            float(np.asarray(y[: len(train)]).mean()), rel=1e-6
+        )
+        assert desv == pytest.approx(
+            float(np.asarray(y[: len(train)]).std()), rel=1e-6
+        )
+
+
+def test_las_ventanas_respetan_w_y_p():
+    _, y = datos.senales()["seno"]
+    train, _, _, _, _ = datos.partir_serie(y)
+    w, p, paso = 250, 50, 50
+    x, objetivo = datos.ventanas(train, w, p, paso)
+
+    esperadas = len(range(0, len(train) - w - p + 1, paso))
+    assert x.shape == (esperadas, w)
+    assert objetivo.shape == (esperadas, p)
+    assert x.dtype == np.float32
+    assert objetivo.dtype == np.float32
+    assert np.allclose(x[0], train[:w])
+    assert np.allclose(objetivo[0], train[w : w + p])
+    assert np.allclose(x[1], train[paso : paso + w])
+
+
+def test_desnormalizar_revierte_la_normalizacion():
+    for clave in datos.SENALES.values():
+        _, y = datos.senales()[clave]
+        train, _, _, media, desv = datos.partir_serie(y)
+        assert np.allclose(
+            datos.desnormalizar(train, media, desv), y[: len(train)], atol=1e-3
+        )
 
 
 # ------------------------------------------------------- preprocesamiento

@@ -1,7 +1,13 @@
-"""Entrena las cuatro redes y deja los artefactos listos para la app.
+"""Entrena las redes y deja los artefactos listos para la app.
 
     .venv/bin/python -m nucleo.entrenar
     .venv/bin/python -m nucleo.entrenar --solo densa convolucional
+    .venv/bin/python -m nucleo.entrenar --solo serie_dnn
+    .venv/bin/python -m nucleo.entrenar --completo
+
+Las redes de series entrenan una vez por señal: seno, coseno y aleatoria. Con
+`--solo serie_dnn` se entrenan las tres señales de esa red; `--completo` cambia
+la ventana 250/50 por la del cuaderno, 1000/200.
 
 La app no entrena nada: lee `artefactos/` y `artefactos/catalogo.json`. Si
 falta un modelo, la app lo dice en pantalla en vez de fallar a medias.
@@ -20,6 +26,15 @@ import tensorflow as tf
 from . import catalogo, datos, redes, rutas
 
 SEMILLA = 42
+
+W_DEFECTO, P_DEFECTO = 250, 50
+"""Ventana que entrena en minutos en CPU."""
+
+W_COMPLETO, P_COMPLETO = 1000, 200
+"""Ventana del cuaderno, solo con `--completo`."""
+
+EPOCAS_SERIE = 100
+"""Tope de épocas por red de series; la parada temprana suele cortar antes."""
 
 
 class _Progreso(tf.keras.callbacks.Callback):
@@ -190,8 +205,91 @@ def _entrenar_regresion(epocas: dict) -> dict[str, dict]:
     return fichas
 
 
-# ------------------------------------------------------------------ catálogo
+# ------------------------------------------------------------------- series
 
+
+def _entrada_serie(clave: str, x: np.ndarray) -> np.ndarray:
+    """Las recurrentes piden `(n, w, 1)`; la densa recibe `(n, w)`."""
+    if clave == "serie_dnn":
+        return x
+    return x[..., np.newaxis]
+
+
+def _entrenar_series(
+    epocas: dict, w: int, p: int, claves: set[str] | None = None
+) -> dict[str, dict]:
+    """Entrena las tres señales de cada red de series que toque."""
+    _sembrar()
+    fichas: dict[str, dict] = {}
+
+    for base in catalogo.de_familia("series"):
+        clave = base.clave
+        if claves is not None and clave not in claves:
+            continue
+
+        print(f"{base.nombre} (w={w}, p={p})", flush=True)
+        valores: dict[str, float] = {}
+        parametros = 0
+
+        for senal in catalogo.SENALES_SERIE:
+            _, y = datos.senales()[senal]
+            train, val, test, _, _ = datos.partir_serie(y)
+            x_train, y_train = datos.ventanas(train, w, p)
+            x_val, y_val = datos.ventanas(val, w, p)
+            if len(x_train) == 0 or len(x_val) == 0:
+                raise ValueError(
+                    f"{clave}/{senal}: la ventana w={w}, p={p} no cabe en el "
+                    "tramo de entrenamiento o validación."
+                )
+
+            modelo = base.constructor(w, p)
+            modelo.compile(optimizer="adam", loss="mse")
+            modelo.fit(
+                _entrada_serie(clave, x_train),
+                y_train,
+                validation_data=(_entrada_serie(clave, x_val), y_val),
+                epochs=epocas[clave],
+                batch_size=32,
+                callbacks=_callbacks(12),
+                shuffle=False,
+                verbose=0,
+            )
+
+            x_test, y_test = datos.ventanas(test, w, p)
+            x_eval, y_eval = (x_test, y_test) if len(x_test) else (x_val, y_val)
+            perdida = float(
+                modelo.evaluate(_entrada_serie(clave, x_eval), y_eval, verbose=0)
+            )
+
+            modelo.save(str(catalogo.ruta_serie(clave, senal)))
+            valores[senal] = perdida
+            parametros = int(modelo.count_params())
+            print(
+                f"  guardado {catalogo.archivo_serie(clave, senal)} "
+                f"(MSE {perdida:.6f})\n",
+                flush=True,
+            )
+
+        fichas[clave] = {
+            "familia": "series",
+            "w": w,
+            "p": p,
+            "archivos": {
+                senal: catalogo.archivo_serie(clave, senal)
+                for senal in catalogo.SENALES_SERIE
+            },
+            "valores": valores,
+            "valor": float(np.mean(list(valores.values()))),
+            "unidades": "",
+            "metrica": "error cuadrático en prueba",
+            "parametros": parametros,
+            "entrenado": date.today().isoformat(),
+        }
+
+    return fichas
+
+
+# ------------------------------------------------------------------ catálogo
 
 def _fusionar(nuevas: dict[str, dict]) -> dict[str, dict]:
     """Conserva la ficha de las redes que esta corrida no volvió a entrenar."""
@@ -227,7 +325,18 @@ def _argumentos(argv=None):
         nargs="*",
         default=None,
         metavar="CLAVE",
-        help="entrena solo estas claves (densa, convolucional, lineal, coseno)",
+        help=(
+            "entrena solo estas claves (densa, convolucional, lineal, coseno, "
+            "serie_dnn, serie_rnn, serie_lstm, serie_gru)"
+        ),
+    )
+    analizador.add_argument(
+        "--completo",
+        action="store_true",
+        help=(
+            "usa la ventana del cuaderno (w=1000, p=200) en las series; por "
+            "defecto se usa 250/50 para entrenar en minutos en CPU"
+        ),
     )
     return analizador.parse_args(argv)
 
@@ -235,12 +344,28 @@ def _argumentos(argv=None):
 def main(argv=None) -> int:
     opciones = _argumentos(argv)
 
-    epocas = {"densa": 10, "convolucional": 4, "lineal": 100, "coseno": 200}
+    epocas = {
+        "densa": 10,
+        "convolucional": 4,
+        "lineal": 100,
+        "coseno": 200,
+        "serie_dnn": EPOCAS_SERIE,
+        "serie_rnn": EPOCAS_SERIE,
+        "serie_lstm": EPOCAS_SERIE,
+        "serie_gru": EPOCAS_SERIE,
+    }
+    w, p = (
+        (W_COMPLETO, P_COMPLETO)
+        if opciones.completo
+        else (W_DEFECTO, P_DEFECTO)
+    )
 
     pedidas = set(opciones.solo) if opciones.solo else None
 
     def toca(clave: str) -> bool:
         return pedidas is None or clave in pedidas
+
+    claves_serie = {red.clave for red in catalogo.de_familia("series")}
 
     inicio = time.perf_counter()
     nuevas: dict[str, dict] = {}
@@ -249,6 +374,8 @@ def main(argv=None) -> int:
         nuevas.update(_entrenar_digitos(epocas, pedidas))
     if toca("lineal") or toca("coseno"):
         nuevas.update(_entrenar_regresion(epocas))
+    if pedidas is None or pedidas & claves_serie:
+        nuevas.update(_entrenar_series(epocas, w, p, pedidas))
     _escribir_catalogo(_fusionar(nuevas))
     print(f"listo en {(time.perf_counter() - inicio) / 60:.1f} min", flush=True)
     return 0

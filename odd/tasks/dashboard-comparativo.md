@@ -39,6 +39,23 @@ Entrenador: `.venv/bin/python -m nucleo.entrenar` (desde `dashboard/`).
   del bloque más alto se descarta como mota. Limitación documentada: dígitos
   solapados sin columna de aire entre ellos se leen como uno.
 
+- **S10** — indicación del usuario (L11): una **tercera pestaña** `Series de
+  tiempo` en el mismo dashboard, independiente de dígitos y regresión, con las
+  cuatro redes del cuaderno (`DNN`, `RNN`, `LSTM`, `GRU`) y la misma mecánica
+  que las otras familias: entrada compartida, un panel por red con su
+  interruptor, gráfica de entrada, gráfica de salida y tabla comparativa.
+  Las redes de dígitos y de regresión no participan de esta comparación.
+- **S11** — indicación del usuario (L11): el enfoque son **seno, coseno y una
+  señal "aleatoria"**. Las tres se seleccionan con un control en la pestaña y
+  son las del cuaderno `scratchpad_General(2)`, celdas 26 y 31-32:
+  seno y coseno con `f = 2`, `fs = 1000`, `t = np.arange(-2, 2, 1/fs)`; la
+  aleatoria es la serie sintética `20 + 0.000025·t + 0.6·sin(2πt/2400) +
+  0.15·sin(2πt/450) + 0.025·randn`, con `n = 40000`.
+- **S12** — la ventana y el horizonte son los del cuaderno (`w = 1000`,
+  `p = 200`, paso 50, `unidades = 64`, split 70/15/15, normalización con media
+  y desviación del entrenamiento). Para que entrene en minutos y no en horas en
+  CPU se usa `250/50` por defecto, con `--completo` para reproducir `1000/200`.
+
 ## Restricciones de la entrega
 
 - Artefactos entrenados y versionados en `dashboard/artefactos/`: la app no
@@ -61,6 +78,12 @@ Entrenador: `.venv/bin/python -m nucleo.entrenar` (desde `dashboard/`).
 | T7 | Lienzo blanco sobre negro y contrato de `imagenes.py` | S8 | inline | hecho |
 | T8 | Segmentación multi-dígito, paneles por bloque y tabla por número | S9 | inline | hecho |
 | T9 | Retirar la familia de series y sus artefactos | S2 | inline | hecho |
+| T10 | Señales seno, coseno y aleatoria, y ventanas del cuaderno | S11,S12 | delegado | hecho |
+| T11 | Cuatro arquitecturas de series y su ficha de catálogo | S10,S12 | delegado | hecho |
+| T12 | Gráficas de ventana y de pronóstico | S10 | delegado | hecho |
+| T13 | Entrenador de las tres señales por red | S11,S12 | delegado | hecho |
+| T14 | Pestaña `Series de tiempo` en la app | S10,S11 | inline | hecho |
+| T15 | Pruebas, README y verificación de la pestaña nueva | S10-S12 | inline | hecho |
 
 ## Log
 
@@ -129,8 +152,50 @@ idénticas. La segunda: `AppTest` no captura `st.pyplot`, así que las pruebas d
 la app cuentan métricas, interruptores y tablas, y las figuras se prueban en
 `test_artefactos.py`.
 
-**L10** — Verificación final: 35 pruebas en verde (`pytest pruebas -q`, 121 s),
+**L11** — Indicación del usuario (resumen fiel, no cita literal): volver a las
+series de tiempo partiendo del notebook como estaban antes, pero en **otra
+sección** del dashboard; no se comparan las redes de las otras familias con las
+series; dos cosas puntuales: lo mismo que ya se hizo (paneles, on/off, tabla)
+pero con series de tiempo, y el enfoque en **seno, coseno y una señal
+aleatoria**; se llega con una **pestaña adicional** en el mismo dashboard.
+
+**L12** — El notebook fuente no está versionado: vive en
+`ACTIVIDAD 1/notebook_clases/scratchpad_General(2).ipynb` (untracked). De ahí
+salen las tres señales (S11), la ventana 1000/200 con paso 50 y unidades 64, el
+split 70/15/15 y la normalización con estadísticas del entrenamiento. Las cuatro
+arquitecturas son las de la celda 32: `Dense(64) → Dense(p)`,
+`SimpleRNN(32) → Dense(p)`, `LSTM(32) → Dense(p)` y `GRU(32) → Dense(p)`, todas
+con `loss='mse'` y `adam`.
+
+**L13** — Se mantiene el criterio de L4/L7 para el costo: `250/50` por defecto
+y `--completo` para la ventana del cuaderno. Con `1000/200` una época de LSTM
+tarda ~1,6 min; con `250/50`, ~6 s. Entrenar tres señales por cuatro redes con
+la ventana completa serían horas de CPU para una demostración.
+
+**L14** — Primer entrenamiento de series con la configuración heredada (32
+unidades, 40 épocas, paciencia 8). Resultado: la densa daba MSE 0,006 en seno y
+0,013 en la aleatoria, mientras las recurrentes quedaban entre 0,028 y 0,192. Al
+leer el log de épocas se vio el problema real: las recurrentes **llegaban a la
+época 40 con la pérdida todavía bajando**, o sea que no habían convergido; no
+era un resultado, era un presupuesto de entrenamiento agotado. Medición directa
+de un LSTM sobre el seno: 32 unidades y 100 épocas dan 0,0267; 64 unidades y 100
+épocas dan 0,0097, frente a 0,162 con la configuración heredada. Se adopta la de
+la celda 32 del cuaderno —64 unidades— con 100 épocas y paciencia 12, y se
+reentrena. Publicar la primera tabla habría sido comparar una red madura con
+tres a medio entrenar.
+
+**L10** — Verificación de la entrega anterior: 35 pruebas en verde (`pytest pruebas -q`, 121 s),
 servidor real en `--server.headless` respondiendo 200 en `/` y en
 `/_stcore/health`, y el bundle del componente declarando el protocolo v1
 (`streamlit:componentReady`, `streamlit:setComponentValue`), que es el que
 Streamlit 1.67 sirve.
+
+**L15** — Verificación de la pestaña de series: 61 pruebas en verde
+(`pytest pruebas -q`, 260 s), servidor real en headless con 200 en `/` y en
+`/_stcore/health` y sin trazas de error. MSE en el tramo de prueba con la
+configuración definitiva (64 unidades, hasta 100 épocas, paciencia 12): DNN
+0,00068 / 0,00058 / 0,00619; RNN 0,01751 / 0,07173 / 0,02652; LSTM 0,00267 /
+0,00310 / 0,01939; GRU 0,04383 / 0,09666 / 0,01347, en el orden seno, coseno y
+aleatoria. La densa gana en las tres señales y el README explica por qué: ve la
+ventana completa y estima la fase, mientras las recurrentes comprimen 250 pasos
+en 64 números. Entrenar las doce combinaciones toma 18 min en CPU con 250/50.
