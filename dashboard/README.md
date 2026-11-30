@@ -12,15 +12,21 @@ apagar para sacarlo del lienzo y de la tabla.
 python3.13 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
-# 2. Entrenar las ocho redes y escribir los artefactos
-.venv/bin/python -m nucleo.entrenar
-
-# 3. Abrir el dashboard
+# 2. Abrir el dashboard
 .venv/bin/python -m streamlit run app.py
 ```
 
-Queda en <http://127.0.0.1:8501>. La app **no entrena**: lee `artefactos/`. Si
-falta un modelo lo dice en pantalla, con el comando exacto para entrenarlo.
+Queda en <http://127.0.0.1:8501>. Los ocho modelos ya vienen entrenados en
+`artefactos/`, así que este repositorio es autocontenido: no hace falta
+reentrenar para usarlo. La app **no entrena**: solo lee esos archivos. Si falta
+uno, lo dice en pantalla con el comando exacto para generarlo.
+
+Reentrenar todo, solo si quieres reproducir las métricas (unas 12 redes, unos
+25 minutos en CPU):
+
+```bash
+.venv/bin/python -m nucleo.entrenar
+```
 
 Volver a entrenar solo una red:
 
