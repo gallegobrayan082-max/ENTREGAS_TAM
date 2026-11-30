@@ -1,0 +1,12 @@
+tensorflow-cpu>=2.16
+streamlit>=1.40
+pillow>=10.0
+numpy>=1.26
+pandas>=2.0
+matplotlib>=3.8
+scikit-learn>=1.4
+pytest>=8.0
+
+# El lienzo para dibujar. La 0.13 usa la API de componentes v2 y no arranca con
+# Streamlit 1.67; la 0.9.3 es la que funciona con esta versión.
+streamlit-drawable-canvas==0.9.3

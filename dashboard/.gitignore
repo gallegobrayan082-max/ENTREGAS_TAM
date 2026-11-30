@@ -1,0 +1,7 @@
+# Los artefactos entrenados SÍ se versionan: el dashboard es autocontenido y
+# cualquiera puede clonar, instalar dependencias y abrir la app sin reentrenar.
+# Se regeneran con `python -m nucleo.entrenar`.
+
+# Cachés de Python y de pytest
+__pycache__/
+.pytest_cache/

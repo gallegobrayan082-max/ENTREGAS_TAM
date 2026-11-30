@@ -1,0 +1,119 @@
+{
+  "generado": "2026-11-29T21:48:13",
+  "redes": {
+    "densa": {
+      "valor": 0.9708999991416931,
+      "unidades": "%",
+      "metrica": "exactitud en prueba",
+      "perdida": 0.09885573387145996,
+      "epocas": 8,
+      "parametros": 55050,
+      "entrenado": "2026-11-25"
+    },
+    "convolucional": {
+      "valor": 0.9876000285148621,
+      "unidades": "%",
+      "metrica": "exactitud en prueba",
+      "perdida": 0.03764169663190842,
+      "epocas": 4,
+      "parametros": 50186,
+      "entrenado": "2026-11-25"
+    },
+    "lineal": {
+      "valor": 0.0010602762922644615,
+      "unidades": "",
+      "metrica": "error cuadrático en prueba",
+      "epocas": 100,
+      "parametros": 2,
+      "entrenado": "2026-11-25"
+    },
+    "coseno": {
+      "valor": 0.001076432759873569,
+      "unidades": "",
+      "metrica": "error cuadrático en prueba",
+      "epocas": 200,
+      "parametros": 8513,
+      "entrenado": "2026-11-25"
+    },
+    "serie_dnn": {
+      "familia": "series",
+      "w": 250,
+      "p": 50,
+      "archivos": {
+        "seno": "serie_dnn__seno.keras",
+        "coseno": "serie_dnn__coseno.keras",
+        "aleatoria": "serie_dnn__aleatoria.keras"
+      },
+      "valores": {
+        "seno": 0.0006784048746339977,
+        "coseno": 0.0005812104209326208,
+        "aleatoria": 0.0061890678480267525
+      },
+      "valor": 0.00248289438119779,
+      "unidades": "",
+      "metrica": "error cuadrático en prueba",
+      "parametros": 19314,
+      "entrenado": "2026-11-29"
+    },
+    "serie_rnn": {
+      "familia": "series",
+      "w": 250,
+      "p": 50,
+      "archivos": {
+        "seno": "serie_rnn__seno.keras",
+        "coseno": "serie_rnn__coseno.keras",
+        "aleatoria": "serie_rnn__aleatoria.keras"
+      },
+      "valores": {
+        "seno": 0.01751130260527134,
+        "coseno": 0.07172621786594391,
+        "aleatoria": 0.02651573345065117
+      },
+      "valor": 0.038584417973955475,
+      "unidades": "",
+      "metrica": "error cuadrático en prueba",
+      "parametros": 7474,
+      "entrenado": "2026-11-29"
+    },
+    "serie_lstm": {
+      "familia": "series",
+      "w": 250,
+      "p": 50,
+      "archivos": {
+        "seno": "serie_lstm__seno.keras",
+        "coseno": "serie_lstm__coseno.keras",
+        "aleatoria": "serie_lstm__aleatoria.keras"
+      },
+      "valores": {
+        "seno": 0.0026742417830973864,
+        "coseno": 0.0031020212918519974,
+        "aleatoria": 0.019391588866710663
+      },
+      "valor": 0.00838928398055335,
+      "unidades": "",
+      "metrica": "error cuadrático en prueba",
+      "parametros": 20146,
+      "entrenado": "2026-11-29"
+    },
+    "serie_gru": {
+      "familia": "series",
+      "w": 250,
+      "p": 50,
+      "archivos": {
+        "seno": "serie_gru__seno.keras",
+        "coseno": "serie_gru__coseno.keras",
+        "aleatoria": "serie_gru__aleatoria.keras"
+      },
+      "valores": {
+        "seno": 0.043828170746564865,
+        "coseno": 0.09666300565004349,
+        "aleatoria": 0.013464990071952343
+      },
+      "valor": 0.0513187221561869,
+      "unidades": "",
+      "metrica": "error cuadrático en prueba",
+      "parametros": 16114,
+      "entrenado": "2026-11-29"
+    }
+  }
+}
